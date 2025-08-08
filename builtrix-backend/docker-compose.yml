@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: builtrix-postgres
+    environment:
+      POSTGRES_DB: builtrix_db
+      POSTGRES_USER: builtrix_user
+      POSTGRES_PASSWORD: builtrix_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - builtrix-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U builtrix_user -d builtrix_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Backend API
+  api:
+    build: .
+    container_name: builtrix-backend
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: builtrix_db
+      DB_USER: builtrix_user
+      DB_PASSWORD: builtrix_password
+      DB_SSL: false
+      JWT_SECRET: super_secret_jwt_key_for_docker
+      JWT_EXPIRES_IN: 24h
+      CORS_ORIGIN: http://localhost:3000
+      RATE_LIMIT_WINDOW_MS: 900000
+      RATE_LIMIT_MAX_REQUESTS: 100
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - builtrix-network
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  builtrix-network:
+    driver: bridge
